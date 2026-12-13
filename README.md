@@ -16,6 +16,7 @@ and it can't read any of it.
 | `app/features/auth/historyKey.ts`, `recovery.ts` | The key for your message history. The server keeps only locked copies of it. |
 | `app/features/profile/crypto.ts` | Your name, bio and photo are encrypted too. |
 | `app/features/safety/safety.ts` | Safety numbers, to check no one is in the middle. |
+| `app/features/messaging/` | Sending and receiving: every message, edit, reaction and read receipt is encrypted before it leaves the device, and every sender's device is checked before a message is shown. |
 
 The files in `app/` are copied unchanged from the SayShh apps. They import
 other parts of the apps (screens, the connection to the server) that aren't
