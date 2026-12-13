@@ -25,18 +25,20 @@ in this repository.
 ## Check that the apps run this code
 
 The apps load the core as one WebAssembly file. Build it yourself and compare
-it with the one the apps use:
+it with the one the apps use. You need [Docker](https://docs.docker.com/get-docker/):
 
 ```bash
 ./build.sh
 ```
 
-The script prints the file's SHA-256 and its name, for example
-`/wasm/sc_core-c884fea5794d83d9.wasm`. Download that file from
-`https://web.sayshh.com` plus that name, and compare:
+The build runs in a pinned container (`rust:1.99.0-alpine` on linux/amd64,
+named by its digest in `build-wasm.sh`), the same one our own builds use, so it
+makes the same file on any computer. The script prints the file's SHA-256 and
+its name, for example `/wasm/sc_core-5f4016174ab91e66.wasm`. Download that
+file from `https://web.sayshh.com` plus that name, and compare:
 
 ```bash
-curl -s https://web.sayshh.com/wasm/sc_core-c884fea5794d83d9.wasm | shasum -a 256
+curl -s https://web.sayshh.com/wasm/sc_core-5f4016174ab91e66.wasm | shasum -a 256
 ```
 
 The two hashes should be the same. Each release of this repository is tagged
