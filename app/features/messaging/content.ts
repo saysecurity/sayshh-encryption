@@ -1,5 +1,5 @@
 import { MAX_FILE } from '@/features/files/crypto';
-import { safeName, type Kind } from '@/features/files/checks';
+import { MAX_VIDEO, MAX_VOICE, MAX_VOICE_SECONDS, safeName, type Kind } from '@/features/files/checks';
 import type { Attachment } from '@/features/files/transfer';
 import type { ProfileKeys } from '@/features/vault/vault';
 
@@ -73,7 +73,7 @@ export const CUSTOM_REACTION = /^:[a-z0-9_]{2,32}:$/;
 export const MAX_TEXT = 4096;
 export const MAX_FILES = 10;
 
-const KINDS: Kind[] = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'application/zip'];
+const KINDS: Kind[] = ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm', 'audio/webm', 'audio/mp4', 'application/pdf', 'application/zip'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const KEY = /^[A-Za-z0-9_-]{43}$/;
@@ -107,16 +107,21 @@ function attachments(v: unknown): Attachment[] | undefined {
   return v.map((x: Record<string, unknown>) => {
     const kind = x.kind as Kind;
     if (typeof x.fileId !== 'string' || !UUID.test(x.fileId) || typeof x.key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(x.key)
-      || !KINDS.includes(kind) || typeof x.name !== 'string' || typeof x.size !== 'number' || x.size < 1 || x.size > MAX_FILE) {
+      || !KINDS.includes(kind) || typeof x.name !== 'string' || typeof x.size !== 'number' || x.size < 1 || x.size > MAX_FILE
+      || (kind.startsWith('video/') && x.size > MAX_VIDEO) || (kind.startsWith('audio/') && x.size > MAX_VOICE)) {
       throw new Error('message: bad attachment');
     }
     const dim = (n: unknown) => (typeof n === 'number' && n > 0 && n <= 8192 ? n : undefined);
     const w = dim(x.w);
     const h = dim(x.h);
     const photo = kind.startsWith('image/');
+    // A voice message: its length and waveform, both checked (the waveform is 64 levels).
+    const voice = kind.startsWith('audio/') && x.voice === true && typeof x.dur === 'number' && x.dur > 0 && x.dur <= MAX_VOICE_SECONDS
+      && typeof x.wave === 'string' && /^[A-Za-z0-9_-]{86}$/.test(x.wave);
     return {
       fileId: x.fileId, key: x.key, kind, name: safeName(x.name, kind), size: x.size, ...(w && h ? { w, h } : {}),
       ...(photo && x.spoiler === true ? { spoiler: true } : {}), ...(photo && x.once === true ? { once: true } : {}),
+      ...(voice ? { voice: true as const, dur: Math.round((x.dur as number) * 10) / 10, wave: x.wave as string } : {}),
     };
   });
 }

@@ -625,6 +625,7 @@ export async function sendMessage(chat: ChatSummary, text: string, files: Prepar
     attachments.push({
       fileId: up.fileId, key: b64u.encode(up.key), kind: f.kind, name: f.name, size: f.size, ...(f.w && f.h ? { w: f.w, h: f.h } : {}),
       ...(photo && f.spoiler ? { spoiler: true } : {}), ...(photo && f.once ? { once: true } : {}),
+      ...(f.voice && f.kind.startsWith('audio/') ? { voice: true as const, dur: f.dur, wave: f.wave } : {}),
     });
   }
   // The chat screen may pick the ID first, to show the message at once.
