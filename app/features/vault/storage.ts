@@ -4,6 +4,8 @@
 export interface VaultStorage {
   get<T>(key: string): Promise<T | undefined>;
   put(key: string, value: unknown): Promise<void>;
+  /** Several records together: all of them, or none. */
+  putAll(values: Record<string, unknown>): Promise<void>;
   clear(): Promise<void>;
 }
 
@@ -38,6 +40,12 @@ export const indexedDbStorage: VaultStorage = {
     const tx = (await open()).transaction(STORE, 'readwrite');
     await request(tx.objectStore(STORE).put(value, key));
   },
+  async putAll(values) {
+    const tx = (await open()).transaction(STORE, 'readwrite');
+    const done = new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('vault: not saved')); });
+    for (const [key, value] of Object.entries(values)) tx.objectStore(STORE).put(value, key);
+    await done;
+  },
   async clear() {
     const d = await db?.catch(() => undefined);
     d?.close();
@@ -51,6 +59,7 @@ export function memoryStorage(): VaultStorage {
   return {
     get: async <T,>(k: string) => m.get(k) as T | undefined,
     put: async (k, v) => { m.set(k, v); },
+    putAll: async (all) => { for (const [k, v] of Object.entries(all)) m.set(k, v); },
     clear: async () => { m.clear(); },
   };
 }

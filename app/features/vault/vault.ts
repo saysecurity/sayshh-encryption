@@ -60,10 +60,12 @@ export interface Contents {
   peerNames?: Record<string, { name?: string; first?: string; last?: string }>;
   /** Messages pinned only for me, by chat (kept on this device; never sent to anyone). */
   myPins?: Record<string, string[]>;
+  /** Who each chat is with, as first seen here (null: only you). The server can never change it. */
+  chatPeers?: Record<string, string | null>;
 }
 
 /** What an anonymous profile keeps apart from the account: its own device and messaging state. */
-export type PersonaState = Omit<Contents, 'historyKey' | 'prefs' | 'personas' | 'peerNames' | 'myPins'>;
+export type PersonaState = Omit<Contents, 'historyKey' | 'prefs' | 'personas' | 'peerNames' | 'myPins' | 'chatPeers'>;
 const EMPTY_PERSONA: PersonaState = { deviceId: null, deviceState: null, lastResortUploaded: false, inboxSeq: 0, marks: {}, profileKeys: {}, profileShared: {}, safety: {}, drafts: {}, pendingArchive: [] };
 
 export interface ProfileKeys { name?: string; bio?: string; photo?: { id: string; key: string } }
@@ -129,14 +131,14 @@ const decodeState = (o: EncodedState): PersonaState => ({ deviceId: o.d, deviceS
 
 function encode(c: Contents): Uint8Array {
   return enc.encode(JSON.stringify({
-    ...encodeState(c), h: c.historyKey && b64(c.historyKey), pf: c.prefs, pn: c.peerNames, mp: c.myPins,
+    ...encodeState(c), h: c.historyKey && b64(c.historyKey), pf: c.prefs, pn: c.peerNames, mp: c.myPins, cp: c.chatPeers,
     an: Object.fromEntries(Object.entries(c.personas ?? {}).map(([id, st]) => [id, encodeState(st)])),
   }));
 }
 function decode(b: Uint8Array): Contents {
-  const o = JSON.parse(new TextDecoder().decode(b)) as EncodedState & { h: string | null; pf?: Contents['prefs']; an?: Record<string, EncodedState>; pn?: Contents['peerNames']; mp?: Contents['myPins'] };
+  const o = JSON.parse(new TextDecoder().decode(b)) as EncodedState & { h: string | null; pf?: Contents['prefs']; an?: Record<string, EncodedState>; pn?: Contents['peerNames']; mp?: Contents['myPins']; cp?: Contents['chatPeers'] };
   return {
-    ...decodeState(o), historyKey: o.h ? unb64(o.h) : null, prefs: o.pf ?? {}, peerNames: o.pn ?? {}, myPins: o.mp ?? {},
+    ...decodeState(o), historyKey: o.h ? unb64(o.h) : null, prefs: o.pf ?? {}, peerNames: o.pn ?? {}, myPins: o.mp ?? {}, ...(o.cp ? { chatPeers: o.cp } : {}),
     personas: Object.fromEntries(Object.entries(o.an ?? {}).map(([id, st]) => [id, decodeState(st)])),
   };
 }
@@ -267,14 +269,29 @@ export class Vault {
   }
 
   async setPasscode(passcode: string): Promise<void> {
-    const { raw, meta } = this.unlocked();
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    const wrapped = await seal(await passcodeKey(passcode, salt), raw, aad(meta.userId, 'store-key'));
-    // The browser-key copy goes: from now on only the passcode opens the vault.
-    this.meta = { ...meta, mode: 'passcode', kek: undefined, salt, kdf: { ...KDF }, wrapped, failures: 0, lastFailure: 0 };
-    delete this.meta.kek;
-    delete this.meta.keychain;
-    await this.storage.put('meta', this.meta);
+    const key = await passcodeKey(passcode, salt); // slow on purpose: before taking the lock
+    await withVaultLock(async () => {
+      const { meta } = this.unlocked();
+      const contents = await this.read();
+      // A new store key: the old one was wrapped without a passcode, and a
+      // deleted copy of that may linger on the disk. It opens nothing written
+      // from now on (lingering copies from before still open with it).
+      const raw = crypto.getRandomValues(new Uint8Array(32));
+      const wrapped = await seal(key, raw, aad(meta.userId, 'store-key'));
+      const next: Meta = { ...meta, mode: 'passcode', salt, kdf: { ...KDF }, wrapped, failures: 0, lastFailure: 0 };
+      delete next.kek;
+      delete next.keychain;
+      const storeKey = await aes(raw);
+      const data = await seal(storeKey, encode(contents), aad(meta.userId, 'contents'));
+      await this.storage.putAll({ meta: next, data });
+      this.meta = next;
+      this.rawStoreKey?.fill(0);
+      this.rawStoreKey = raw;
+      this.storeKey = storeKey;
+    });
+    // Other tabs still hold the old key: they lock, and open with the passcode.
+    this.channel?.postMessage('lock');
   }
 
   async removePasscode(): Promise<void> {

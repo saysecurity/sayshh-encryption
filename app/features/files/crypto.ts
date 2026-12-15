@@ -43,3 +43,21 @@ export async function decryptChunk(key: Uint8Array, fileId: string, index: numbe
   const k = await importKey(key, 'decrypt');
   return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce(index), additionalData: aad(fileId, index, last) }, k, bs(cipher)));
 }
+
+/**
+ * The ID of a file sent in one request: worked out from your account, the chat
+ * and a random value, so nobody else can ever put another file under it. The
+ * server checks it.
+ */
+export async function wholeFileId(userId: string, chatId: string, nonce: Uint8Array): Promise<string> {
+  const raw = (id: string) => Uint8Array.from(id.replace(/-/g, '').match(/../g) ?? [], (h) => parseInt(h, 16));
+  const parts = [new TextEncoder().encode('sayshh whole file v1'), raw(userId), raw(chatId), nonce];
+  const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { all.set(p, at); at += p.length; }
+  const id = new Uint8Array(await crypto.subtle.digest('SHA-256', all)).subarray(0, 16);
+  id[6] = ((id[6] ?? 0) & 0x0f) | 0x40;
+  id[8] = ((id[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Array.from(id, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}

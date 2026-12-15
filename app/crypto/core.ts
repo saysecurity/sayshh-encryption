@@ -21,7 +21,7 @@ export async function verifyModule(wasm: BufferSource): Promise<void> {
 /** Loads the core once. The file is checked against the hash recorded at build time before it runs. */
 export function loadCore(bytes?: BufferSource): Promise<void> {
   ready ??= (async () => {
-    const wasm = bytes ?? (await (await fetch(WASM_PATH, { credentials: 'omit', cache: 'force-cache' })).arrayBuffer());
+    const wasm = bytes ?? (await (await fetch(WASM_PATH)).arrayBuffer());
     await verifyModule(wasm);
     if (bytes) initSync({ module: wasm });
     else await init({ module_or_path: wasm });

@@ -36,7 +36,7 @@ export type Content =
   }
   /** chat: sent in Saved Messages to your own other devices, "I read this chat up to upTo" (they keep the same unread state). */
   /** profiles: sent in Saved Messages to your own new devices: the profile keys others shared with you (so names and photos show there too). */
-  | { v: 1; id: string; t: 'receipt'; upTo: number; at: number; kind?: 'read' | 'delivered'; chat?: string; profiles?: Record<string, ProfileKeys> }
+  | { v: 1; id: string; t: 'receipt'; upTo: number; at: number; kind?: 'read' | 'delivered'; chat?: string; profiles?: Record<string, ProfileKeys>; /** The newest message it covers. */ msg?: string }
   | { v: 1; id: string; t: 'profile'; keys: ProfileKeys; at: number }
   | { v: 1; id: string; t: 'op'; op: Op; at: number; exp?: number }
   /** A kind of message this version doesn't know (sent by a newer app). */
@@ -184,7 +184,7 @@ export function decodeContent(b: Uint8Array, messageId: string): Content {
       ...(o.silent === true ? { silent: true } : {}), ...(o.fa === true ? { fa: true } : {}), ...(emoji?.length ? { emoji } : {}),
     };
   }
-  if (o.t === 'receipt' && typeof o.upTo === 'number') return { v: 1, id: messageId, t: 'receipt', upTo: o.upTo, at: o.at, kind: o.kind === 'delivered' ? 'delivered' : 'read', ...(typeof o.chat === 'string' && /^[0-9a-f-]{36}$/.test(o.chat) ? { chat: o.chat } : {}), ...(o.profiles && typeof o.profiles === 'object' ? { profiles: profileMap(o.profiles) } : {}) };
+  if (o.t === 'receipt' && typeof o.upTo === 'number') return { v: 1, id: messageId, t: 'receipt', upTo: o.upTo, at: o.at, kind: o.kind === 'delivered' ? 'delivered' : 'read', ...(typeof o.msg === 'string' && UUID.test(o.msg) ? { msg: o.msg } : {}), ...(typeof o.chat === 'string' && /^[0-9a-f-]{36}$/.test(o.chat) ? { chat: o.chat } : {}), ...(o.profiles && typeof o.profiles === 'object' ? { profiles: profileMap(o.profiles) } : {}) };
   if (o.t === 'op') return { v: 1, id: messageId, t: 'op', op: op(o.op), at: o.at, ...(typeof o.exp === 'number' ? { exp: o.exp } : {}) };
   if (o.t === 'profile') return { v: 1, id: messageId, t: 'profile', keys: profileKeys(o.keys), at: o.at };
   if (typeof o.t === 'string' && o.t.length <= 32) return { v: 1, id: messageId, t: 'unknown', at: o.at };
